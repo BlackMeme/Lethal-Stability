@@ -243,7 +243,6 @@ namespace LethalStability
             }
         }
     }
-}
 
     // Narrow containment for the repeated RedLocustBees.IsHiveMissing null reference.
     // The guard is deliberately limited to this mod's AI interval and this exact stack frame.
@@ -295,3 +294,4 @@ namespace LethalStability
             return null;
         }
     }
+}
