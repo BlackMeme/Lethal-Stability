@@ -63,3 +63,10 @@ GitHub Actions builds `LethalStability.dll` as a release artifact. Install it in
 `BepInEx/plugins/LethalStability/`
 
 Test in a copy of your profile first. Keep the compatibility switches available so each patch can be disabled independently if a modpack behaves worse.
+
+
+## Version 0.4.0 development changes
+
+- Added an optional, narrowly scoped Red Locust Bees guard for NullReferenceException instances whose stack trace identifies `IsHiveMissing` during `DoAIInterval`. This is exception containment to prevent repeated AI error spam; it does not yet prove or repair the underlying hive state.
+- The FPS overlay now draws a cached one-second performance snapshot rather than formatting strings and querying managed memory on every GUI event.
+- DevilDeal's reported interaction failure is tracked for a later pass: its `Dealer.HandleInteractionForPlayerServerRpc(Int32)` fails in Unity Netcode because a numeric key is absent from the spawned-object dictionary. This points to a network identity/state mismatch, not necessarily a broken E-key input binding. The patch is deferred until the higher-priority AI exception work is tested.
