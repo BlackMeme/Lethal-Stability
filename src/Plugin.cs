@@ -11,14 +11,14 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.1.0";
+        public const string PluginVersion = "0.2.0";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
         internal static ConfigEntry<bool> EnableDiagnostics;
         internal static ConfigEntry<bool> LogCompatibilityReport;
         internal static ConfigEntry<bool> EnableLongSessionMonitor;
-        internal static ConfigEntry<int> LongSessionWarningMinutes;
+        internal static ConfigEntry<int> LongSessionWarningMinutes;\n        internal static ConfigEntry<bool> EnableRansomConfigSanitizer;\n        internal static ConfigEntry<bool> EnableRoombaCompatibility;\n        internal static ConfigEntry<bool> EnableSnowyLibNullGuard;
 
         private readonly Stopwatch _uptime = Stopwatch.StartNew();
         private long _nextSnapshotSeconds = 300;
@@ -41,6 +41,9 @@ namespace LethalStability
             catch (Exception ex) { Logger.LogError("Harmony patch initialisation failed: " + ex); }
 
             Logger.LogInfo(PluginName + " " + PluginVersion + " loaded.");
+            Logger.LogInfo("[Compatibility] Ransom config sanitizer: " + EnableRansomConfigSanitizer.Value +
+                "; Roomba API bridge: " + EnableRoombaCompatibility.Value +
+                "; SnowyLib null guard: " + EnableSnowyLibNullGuard.Value);
             if (EnableDiagnostics.Value && LogCompatibilityReport.Value)
                 CompatibilityReport.Write(Logger);
         }
