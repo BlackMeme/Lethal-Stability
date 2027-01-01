@@ -14,7 +14,6 @@ namespace LethalStability
         internal static ConfigEntry<bool> RoombaApiCompatibility;
         internal static ConfigEntry<bool> SnowyLibNullGuard;
         internal static ConfigEntry<bool> SonicRingRpcGuard;
-        internal static ConfigEntry<bool> VerbosePatchLogging;
         internal static readonly HashSet<string> SanitizedConfigKeys = new HashSet<string>();
         internal static bool SnowyWarningLogged;
     }
@@ -50,7 +49,7 @@ namespace LethalStability
             if ((oldSection != __0 || oldKey != __1) &&
                 PatchSettings.SanitizedConfigKeys.Add(caller.DeclaringType.FullName + "." + caller.Name))
             {
-                Plugin.Instance?.Logger.LogWarning("[Compatibility] Sanitized invalid config characters from " +
+                Plugin.Log.LogWarning("[Compatibility] Sanitized invalid config characters from " +
                     caller.DeclaringType.FullName + "." + caller.Name +
                     ". This prevents repeated BepInEx config registration exceptions.");
             }
@@ -78,7 +77,10 @@ namespace LethalStability
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             if (PatchSettings.RoombaApiCompatibility == null || !PatchSettings.RoombaApiCompatibility.Value)
-                return instructions;
+            {
+                foreach (var original in instructions) yield return original;
+                yield break;
+            }
 
             var replacement = AccessTools.Method(typeof(RoombaTargetClosestPlayerPatch),
                 nameof(TargetClosestPlayerCompat));
