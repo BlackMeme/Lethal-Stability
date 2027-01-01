@@ -7,7 +7,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>LethalStability</AssemblyName>
     <RootNamespace>LethalStability</RootNamespace>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <RestoreAdditionalProjectSources>
       https://api.nuget.org/v3/index.json;
