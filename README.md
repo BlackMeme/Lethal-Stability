@@ -2,44 +2,51 @@
 
 An all-in-one, configurable compatibility and stability project for **Lethal Company v81**.
 
-> Early development. This first commit establishes the BepInEx plugin, safe diagnostics, and CI build. It does **not** claim that the reported gameplay bugs are fixed yet.
+> Experimental compatibility build. The patches below are based on the supplied log and source inspection. They still require in-game multiplayer testing; no claim is made that the random pickup or looping-audio issues are fixed yet.
 
-## Why this project exists
-
-The supplied log contained several high-volume errors:
+## Findings from the supplied log
 
 - **Ransom config registration:** 37,427 invalid-config-character exceptions from `MyMonsterMod.RansomConfig.TryRegisterMoonDifficulties`.
-- **LethalThings Roomba:** 16,202 missing-method exceptions for `EnemyAI.TargetClosestPlayer(single,bool,single)`, originating in `RoombaAI.Update`.
+- **LethalThings Roomba:** 16,202 missing-method exceptions for the obsolete `EnemyAI.TargetClosestPlayer(float,bool,float)` overload, originating in `RoombaAI`.
 - **SCP-999 / SnowyLib:** 15,367 null-reference exceptions beginning in `SnowyLib.EnemyAIExtensions.TargetClosestEnemy`.
-- **Sonic False Ring:** network RPC failures with a missing NetworkObjectId in the spawned-object lookup.
+- **Sonic False Ring:** RPC failures caused by a NetworkObject ID missing from the spawned-object lookup.
 
-The random pickup failure and looping item-registration sound were reported separately and were not established by this log. They need runtime instrumentation and reproduction before a safe patch can be selected.
+The random pickup/hotbar failure and looping item-registration sound were reported separately and were not established by the supplied log. Their causes are not yet known, so this version does not forcibly reset inventories or stop arbitrary audio sources.
 
-## Current implementation
+## Current experimental patches
 
-- BepInEx 5 plugin entry point.
-- Harmony initialisation with guarded error reporting.
-- Read-only compatibility scan for the mods and methods implicated by the log.
-- Low-frequency long-session monitor (five-minute snapshots).
-- Managed-heap estimate and one-time configurable long-session warning.
-- No forced garbage collection, blanket audio stopping, broad exception swallowing, or destructive item/network changes.
+Each patch has its own BepInEx configuration switch:
 
-## Planned modules
+- **Ransom / Scopophobia config sanitizer:** replaces invalid config-key characters only when the BepInEx config definition is being created from the affected registration methods.
+- **LethalThings Roomba API bridge:** rewrites the obsolete Roomba targeting call and forwards it to the current `TargetClosestPlayer` overload through a small reflection bridge.
+- **SnowyLib / SCP-999 null guard:** suppresses only `NullReferenceException` thrown from `TargetClosestEnemy` when the stack belongs to SCP-999. SCP-999 retries on its next AI interval; other exceptions remain visible.
+- **Sonic False Ring network guard:** prevents activation if the ring's NetworkObject is already despawned. This is a defensive check; it may not cover every stale-network-object race.
 
-1. Ransom invalid config-key compatibility guard.
-2. LethalThings Roomba API compatibility.
-3. SnowyLib / SCP-999 null-safe targeting.
-4. Sonic ring network-object/RPC validation.
-5. Pickup-state recovery with multiplayer-safe checks.
-6. Item registration audio loop detection and targeted cleanup.
-7. Mesh/render compatibility profiles for Lethal Sponge and HD Lethal Company.
+## Diagnostics
 
-Each module will have its own config switch. Mesh fixes are intentionally deferred until the stability baseline is in place.
+- Read-only compatibility scan for the affected mods and methods.
+- Five-minute long-session snapshots and managed-heap estimate.
+- No forced garbage collection, blanket audio stopping, or automatic inventory reset.
 
-## Build
+## Configuration
 
-The GitHub Actions workflow builds the plugin against the BepInEx 5 API. Copy the resulting `LethalStability.dll` into:
+Settings are written to `BepInEx/config/com.blackmeme.lethalstability.cfg`.
+
+LethalConfig 1.1.0 and newer automatically detects supported BepInEx ConfigEntries, so these boolean options should appear in its menu when LethalConfig is installed. LethalConfig is optional; it is not a hard dependency.
+
+## Still under investigation
+
+1. Random item pickup failure and hotbar/scroll lock after attempted recovery.
+2. Item registration sound that can loop indefinitely after an item is returned to the ship.
+3. Sonic RPC races not covered by the despawn-state check.
+4. Mesh/render compatibility with Lethal Sponge and HD Lethal Company (intentionally deferred).
+
+The pickup and audio fixes need targeted runtime diagnostics before enabling any automatic recovery. The mesh work remains deferred until the stability baseline is tested.
+
+## Build and install
+
+GitHub Actions builds `LethalStability.dll` as a release artifact. Install it in:
 
 `BepInEx/plugins/LethalStability/`
 
-This early build does not bundle third-party mods or game assemblies.
+Test in a copy of your profile first. Keep the compatibility switches available so each patch can be disabled independently if a modpack behaves worse.
