@@ -58,7 +58,7 @@ namespace LethalStability
         private static string Clean(string value)
         {
             if (string.IsNullOrEmpty(value)) return value;
-            char[] invalid = { '=', '\\n', '\\t', '\\\\', '"', '\'', '[', ']' };
+            char[] invalid = { '=', (char)10, (char)9, (char)92, '"', (char)39, '[', ']' };
             return new string(value.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
         }
     }
