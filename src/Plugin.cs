@@ -46,7 +46,7 @@ namespace LethalStability
         private int _gc0;
         private int _gc1;
         private int _gc2;
-        private float _nextOverlayRefresh;
+        private string _overlayText = "LETHAL STABILITY\\nCollecting performance data...";
         private GUIStyle _overlayStyle;
 
         private void Awake()
@@ -167,6 +167,9 @@ namespace LethalStability
             _gc0 = GC.CollectionCount(0);
             _gc1 = GC.CollectionCount(1);
             _gc2 = GC.CollectionCount(2);
+            float heap = GC.GetTotalMemory(false) / (1024f * 1024f);
+            _overlayText = string.Format("LETHAL STABILITY\\nFPS: {0:F0}   Frame: {1:F1} ms\\nMax frame: {2:F1} ms   Stutters/s: {3}\\nManaged heap: {4:F0} MiB\\nGC: {5}/{6}/{7}",
+                _fps, _frameTimeMs, _maxFrameTimeMs, _spikesLastSample, heap, _gc0, _gc1, _gc2);
 
             _sampleElapsed = 0f;
             _sampleFrameTimeTotal = 0f;
@@ -179,9 +182,6 @@ namespace LethalStability
         {
             if (!ShowFpsOverlay.Value || !EnableDiagnostics.Value || !EnablePerformanceDiagnostics.Value)
                 return;
-            if (Time.unscaledTime < _nextOverlayRefresh) return;
-            _nextOverlayRefresh = Time.unscaledTime + 0.1f;
-
             if (_overlayStyle == null)
             {
                 _overlayStyle = new GUIStyle(GUI.skin.box)
