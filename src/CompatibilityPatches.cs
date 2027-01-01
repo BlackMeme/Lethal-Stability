@@ -273,7 +273,17 @@ namespace LethalStability
             var objectId = GetMember(networkObject, "NetworkObjectId");
             if (objectId == null) return false;
             var managerType = AccessTools.TypeByName("Unity.Netcode.NetworkManager");
-            var singleton = managerType == null ? null : GetMember(managerType, "Singleton");
+            object singleton = null;
+            if (managerType != null)
+            {
+                var singletonProperty = managerType.GetProperty("Singleton", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                if (singletonProperty != null) { try { singleton = singletonProperty.GetValue(null, null); } catch { } }
+                if (singleton == null)
+                {
+                    var singletonField = managerType.GetField("Singleton", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (singletonField != null) { try { singleton = singletonField.GetValue(null); } catch { } }
+                }
+            }
             if (singleton == null) return false;
             var spawnManager = GetMember(singleton, "SpawnManager");
             var spawnedObjects = GetMember(spawnManager, "SpawnedObjects");
