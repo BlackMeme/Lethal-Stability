@@ -12,7 +12,8 @@ namespace LethalStability
     {
         internal static ConfigEntry<bool> RansomConfigSanitizer;
         internal static ConfigEntry<bool> RoombaApiCompatibility;
-        internal static ConfigEntry<bool> SnowyLibNullGuard;\n        internal static ConfigEntry<bool> SonicRingRpcGuard;
+        internal static ConfigEntry<bool> SnowyLibNullGuard;
+        internal static ConfigEntry<bool> SonicRingRpcGuard;
         internal static ConfigEntry<bool> VerbosePatchLogging;
         internal static readonly HashSet<string> SanitizedConfigKeys = new HashSet<string>();
         internal static bool SnowyWarningLogged;
