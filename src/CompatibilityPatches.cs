@@ -244,6 +244,246 @@ namespace LethalStability
         }
     }
 
+
+    // Shared, reflection-only network validation. It avoids compile-time coupling to
+    // individual mod assemblies and checks the live NGO spawn registry, not just IsSpawned.
+    internal static class NetworkObjectSafety
+    {
+        private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        internal static object GetMember(object instance, string name)
+        {
+            for (var type = instance?.GetType(); type != null; type = type.BaseType)
+            {
+                var property = type.GetProperty(name, Flags);
+                if (property != null) { try { return property.GetValue(instance, null); } catch { } }
+                var field = type.GetField(name, Flags);
+                if (field != null) { try { return field.GetValue(instance); } catch { } }
+            }
+            return null;
+        }
+
+        internal static bool IsRegistered(object component)
+        {
+            var networkObject = GetMember(component, "NetworkObject");
+            if (networkObject == null) return false;
+            var spawned = GetMember(networkObject, "IsSpawned");
+            if (!(spawned is bool) || !(bool)spawned) return false;
+
+            var objectId = GetMember(networkObject, "NetworkObjectId");
+            if (objectId == null) return false;
+            var managerType = AccessTools.TypeByName("Unity.Netcode.NetworkManager");
+            var singleton = managerType == null ? null : GetMember(managerType, "Singleton");
+            if (singleton == null) return false;
+            var spawnManager = GetMember(singleton, "SpawnManager");
+            var spawnedObjects = GetMember(spawnManager, "SpawnedObjects");
+            if (spawnedObjects == null) return false;
+            var contains = spawnedObjects.GetType().GetMethod("ContainsKey", new[] { objectId.GetType() });
+            if (contains == null) return false;
+            return (bool)contains.Invoke(spawnedObjects, new[] { objectId });
+        }
+    }
+
+    // RikaFurud WIP still calls the removed three-argument EnemyAI targeting API.
+    // Replace only that call inside her AI interval with a runtime-compatible bridge.
+    [HarmonyPatch]
+    internal static class RikaFurudeTargetingCompatibilityPatch
+    {
+        private static bool _warningLogged;
+        private static Type FindType()
+        {
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type[] types;
+                try { types = assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+                catch { continue; }
+                var found = types.FirstOrDefault(t => t.Name == "Rika_FurudeAI");
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static bool Prepare() => FindType() != null;
+        private static MethodBase TargetMethod()
+        {
+            var type = FindType();
+            return type == null ? null : AccessTools.Method(type, "DoAIInterval");
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var replacement = AccessTools.Method(typeof(RikaFurudeTargetingCompatibilityPatch), nameof(TargetClosestPlayerCompat));
+            int replaced = 0;
+            foreach (var instruction in instructions)
+            {
+                if (instruction.operand is MethodInfo method &&
+                    method.Name == "TargetClosestPlayer" &&
+                    method.GetParameters().Length == 3 &&
+                    method.GetParameters()[0].ParameterType == typeof(float) &&
+                    method.GetParameters()[1].ParameterType == typeof(bool) &&
+                    method.GetParameters()[2].ParameterType == typeof(float))
+                {
+                    instruction.opcode = OpCodes.Call;
+                    instruction.operand = replacement;
+                    replaced++;
+                }
+                yield return instruction;
+            }
+            if (replaced > 0)
+                Plugin.Log.LogInfo("[Compatibility] Rika Furude targeting API bridge installed (" + replaced + " call(s)).");
+            else if (!_warningLogged)
+            {
+                _warningLogged = true;
+                Plugin.Log.LogWarning("[Compatibility] Rika AI was found, but its obsolete TargetClosestPlayer call signature was not found; no targeting rewrite was applied.");
+            }
+        }
+
+        private static bool TargetClosestPlayerCompat(object enemy, float range, bool requireLineOfSight, float viewWidth)
+        {
+            if (enemy == null) return false;
+            try
+            {
+                for (var type = enemy.GetType().BaseType; type != null; type = type.BaseType)
+                {
+                    var methods = type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                        .Where(m => m.Name == "TargetClosestPlayer" && m.ReturnType == typeof(bool))
+                        .OrderBy(m => m.GetParameters().Length);
+                    foreach (var method in methods)
+                    {
+                        var parameters = method.GetParameters();
+                        if (parameters.Any(p => !p.IsOptional && p.ParameterType != typeof(bool) &&
+                            p.ParameterType != typeof(float) && p.ParameterType != typeof(int))) continue;
+                        var args = new object[parameters.Length];
+                        for (int i = 0; i < parameters.Length; i++)
+                        {
+                            var p = parameters[i];
+                            var name = (p.Name ?? "").ToLowerInvariant();
+                            if (p.ParameterType == typeof(bool))
+                                args[i] = name.Contains("line") ? requireLineOfSight : (p.HasDefaultValue ? p.DefaultValue : false);
+                            else if (p.ParameterType == typeof(float))
+                                args[i] = name.Contains("width") || name.Contains("view") ? viewWidth :
+                                    (p.HasDefaultValue ? p.DefaultValue : range);
+                            else if (p.ParameterType == typeof(int))
+                                args[i] = name.Contains("range") ? (int)Math.Max(0, range) :
+                                    (p.HasDefaultValue ? p.DefaultValue : -1);
+                            else args[i] = p.DefaultValue;
+                        }
+                        var result = method.Invoke(enemy, args);
+                        if (result is bool) return (bool)result;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Compatibility] Rika targeting bridge failed safely: " + ex.GetBaseException().Message);
+            }
+            return false;
+        }
+    }
+
+    // Rika also emits animation ClientRpcs from Start/AI. Do not send them until the
+    // enemy exists in Netcode's live SpawnedObjects registry.
+    [HarmonyPatch]
+    internal static class RikaFurudeAnimationRpcGuardPatch
+    {
+        private static bool _warned;
+        private static Type FindType()
+        {
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type[] types;
+                try { types = assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+                catch { continue; }
+                var found = types.FirstOrDefault(t => t.Name == "Rika_FurudeAI");
+                if (found != null) return found;
+            }
+            return null;
+        }
+        private static bool Prepare() => FindType() != null;
+        private static MethodBase TargetMethod()
+        {
+            var type = FindType();
+            return type == null ? null : AccessTools.Method(type, "DoAnimationClientRpc");
+        }
+        private static bool Prefix(object __instance)
+        {
+            if (NetworkObjectSafety.IsRegistered(__instance)) return true;
+            if (!_warned)
+            {
+                _warned = true;
+                Plugin.Log.LogWarning("[Compatibility] Blocked Rika animation RPC before her NetworkObject was registered.");
+            }
+            return false;
+        }
+    }
+
+    // Sonic's previous guard checked only IsSpawned during ItemActivate. The failure
+    // happens inside GoFastServerRpc, so validate the actual RPC boundary as well.
+    [HarmonyPatch]
+    internal static class SonicFalseRingRpcBoundaryGuardPatch
+    {
+        private static bool _warned;
+        private static Type FindType() => AccessTools.TypeByName("GottaGoLethal.MonoBehaviours.SonicFalseRing");
+        private static bool Prepare() => PatchSettings.SonicRingRpcGuard != null &&
+            PatchSettings.SonicRingRpcGuard.Value && FindType() != null;
+        private static MethodBase TargetMethod()
+        {
+            var type = FindType();
+            return type == null ? null : AccessTools.Method(type, "GoFastServerRpc");
+        }
+        private static bool Prefix(object __instance)
+        {
+            if (NetworkObjectSafety.IsRegistered(__instance)) return true;
+            if (!_warned)
+            {
+                _warned = true;
+                Plugin.Log.LogWarning("[Compatibility] Blocked Sonic GoFastServerRpc because the ring is not registered in the active Netcode spawn table.");
+            }
+            return false;
+        }
+    }
+
+    // DevilDeal sends the interacting player's network ID to its server RPC.
+    // Validate both network objects before allowing that interaction to reach the RPC.
+    [HarmonyPatch]
+    internal static class DevilDealInteractionNetworkGuardPatch
+    {
+        private static bool _warned;
+        private static Type FindType()
+        {
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type[] types;
+                try { types = assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+                catch { continue; }
+                var found = types.FirstOrDefault(t => t.Name == "Dealer" &&
+                    t.GetMethod("OnInteract", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null);
+                if (found != null) return found;
+            }
+            return null;
+        }
+        private static bool Prepare() => FindType() != null;
+        private static MethodBase TargetMethod()
+        {
+            var type = FindType();
+            return type == null ? null : type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .FirstOrDefault(m => m.Name == "OnInteract" && m.GetParameters().Length == 1);
+        }
+        private static bool Prefix(object __instance, object __0)
+        {
+            if (NetworkObjectSafety.IsRegistered(__instance) && NetworkObjectSafety.IsRegistered(__0)) return true;
+            if (!_warned)
+            {
+                _warned = true;
+                Plugin.Log.LogWarning("[Compatibility] Blocked DevilDeal interaction because the Dealer or interacting player was not registered in Netcode's spawn table.");
+            }
+            return false;
+        }
+    }
+
     // Narrow containment for the repeated RedLocustBees.IsHiveMissing null reference.
     // The guard is deliberately limited to this mod's AI interval and this exact stack frame.
     [HarmonyPatch]
