@@ -44,28 +44,42 @@ namespace LethalStability
                     return;
                 }
 
-                var items = GetMember(start, "allItemsList") as IEnumerable;
+                // StartOfRound.allItemsList is an ItemsList wrapper; the actual
+                // collection is its nested itemsList member.
+                var allItems = GetMember(start, "allItemsList");
+                var items = GetMember(allItems, "itemsList") as IEnumerable;
+                if (items == null)
+                    items = allItems as IEnumerable;
+
                 if (items == null)
                 {
-                    Plugin.Log.LogWarning("[Teto Debug] Could not read StartOfRound.allItemsList.");
+                    Plugin.Log.LogWarning("[Teto Debug] Could not read StartOfRound.allItemsList.itemsList. The round may still be initializing.");
                     return;
                 }
 
                 GameObject prefab = null;
                 string foundName = null;
+                int tetoCandidates = 0;
                 foreach (var item in items)
                 {
                     if (item == null) continue;
                     var name = Convert.ToString(GetMember(item, "itemName"));
                     if (string.IsNullOrEmpty(name) ||
-                        name.IndexOf("teto", StringComparison.OrdinalIgnoreCase) < 0 ||
-                        name.IndexOf("fumo", StringComparison.OrdinalIgnoreCase) < 0)
+                        name.IndexOf("teto", StringComparison.OrdinalIgnoreCase) < 0)
                         continue;
 
-                    prefab = GetMember(item, "spawnPrefab") as GameObject;
-                    foundName = name;
-                    if (prefab != null) break;
+                    var candidatePrefab = GetMember(item, "spawnPrefab") as GameObject;
+                    if (candidatePrefab == null) continue;
+                    tetoCandidates++;
+                    if (prefab == null)
+                    {
+                        prefab = candidatePrefab;
+                        foundName = name;
+                    }
                 }
+
+                if (tetoCandidates > 1)
+                    Plugin.Log.LogInfo("[Teto Debug] Found " + tetoCandidates + " registered Teto items; using '" + foundName + "'. Item selection will be added to the future debug menu.");
 
                 if (prefab == null)
                 {
@@ -95,15 +109,18 @@ namespace LethalStability
                     return;
                 }
 
-                var spawn = networkObjectType.GetMethod("Spawn", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null);
+                // In current Netcode builds Spawn has a bool destroyWithScene parameter
+                // (optional in C#, but still present in reflection metadata).
+                var spawn = networkObjectType.GetMethod("Spawn", BindingFlags.Instance | BindingFlags.Public,
+                    null, new[] { typeof(bool) }, null);
                 if (spawn == null)
                 {
                     UnityEngine.Object.Destroy(instance);
-                    Plugin.Log.LogWarning("[Teto Debug] NetworkObject.Spawn() was not found; test instance was discarded.");
+                    Plugin.Log.LogWarning("[Teto Debug] NetworkObject.Spawn(bool) was not found; test instance was discarded.");
                     return;
                 }
 
-                spawn.Invoke(networkObject, null);
+                spawn.Invoke(networkObject, new object[] { false });
                 Plugin.Log.LogInfo("[Teto Debug] Spawned registered item '" + foundName + "' in front of the host. Pick it up and left-click to test its music.");
             }
             catch (Exception ex)
