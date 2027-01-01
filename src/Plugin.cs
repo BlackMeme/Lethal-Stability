@@ -18,7 +18,7 @@ namespace LethalStability
         internal static ConfigEntry<bool> EnableDiagnostics;
         internal static ConfigEntry<bool> LogCompatibilityReport;
         internal static ConfigEntry<bool> EnableLongSessionMonitor;
-        internal static ConfigEntry<int> LongSessionWarningMinutes;\n        internal static ConfigEntry<bool> EnableRansomConfigSanitizer;\n        internal static ConfigEntry<bool> EnableRoombaCompatibility;\n        internal static ConfigEntry<bool> EnableSnowyLibNullGuard;
+        internal static ConfigEntry<int> LongSessionWarningMinutes;\n        internal static ConfigEntry<bool> EnableRansomConfigSanitizer;\n        internal static ConfigEntry<bool> EnableRoombaCompatibility;\n        internal static ConfigEntry<bool> EnableSnowyLibNullGuard;\n        internal static ConfigEntry<bool> EnableSonicRingRpcGuard;
 
         private readonly Stopwatch _uptime = Stopwatch.StartNew();
         private long _nextSnapshotSeconds = 300;
