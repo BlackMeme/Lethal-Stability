@@ -1,5 +1,6 @@
 using BepInEx;
 using BepInEx.Configuration;
+using BepInEx.Logging;
 using HarmonyLib;
 using System;
 using System.Diagnostics;
@@ -15,6 +16,7 @@ namespace LethalStability
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
+        internal static ManualLogSource Log;
         internal static ConfigEntry<bool> EnableDiagnostics;
         internal static ConfigEntry<bool> LogCompatibilityReport;
         internal static ConfigEntry<bool> EnableLongSessionMonitor;
@@ -31,6 +33,7 @@ namespace LethalStability
         private void Awake()
         {
             Instance = this;
+            Log = Logger;
 
             EnableDiagnostics = Config.Bind("General", "Enable diagnostics", true,
                 "Record low-volume diagnostic information to help identify compatibility and long-session issues.");
