@@ -118,7 +118,11 @@ namespace LethalStability
                 InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
                 InstallPatch(typeof(Scp999AiNullGuardPatch), "SCP-999 AI interval targeting guard");
-                InstallPatch(typeof(SonicFalseRingNetworkGuardPatch), "Sonic False Ring RPC guard");
+                InstallPatch(typeof(SonicFalseRingNetworkGuardPatch), "Sonic False Ring activation guard");
+                InstallPatch(typeof(SonicFalseRingRpcBoundaryGuardPatch), "Sonic False Ring server RPC boundary guard");
+                InstallPatch(typeof(RikaFurudeTargetingCompatibilityPatch), "Rika Furude targeting API bridge");
+                InstallPatch(typeof(RikaFurudeAnimationRpcGuardPatch), "Rika Furude animation RPC guard");
+                InstallPatch(typeof(DevilDealInteractionNetworkGuardPatch), "DevilDeal interaction network guard");
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
                 InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
             }
