@@ -2,6 +2,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
 using System;
+using System.Diagnostics;
 
 namespace LethalStability
 {
@@ -19,6 +20,10 @@ namespace LethalStability
         internal static ConfigEntry<bool> EnableLongSessionMonitor;
         internal static ConfigEntry<int> LongSessionWarningMinutes;
 
+        private readonly Stopwatch _uptime = Stopwatch.StartNew();
+        private long _nextSnapshotSeconds = 300;
+        private bool _warned;
+
         private void Awake()
         {
             Instance = this;
@@ -32,27 +37,36 @@ namespace LethalStability
                 new ConfigDescription("Warn once after this many minutes in a session.", new AcceptableValueRange<int>(15, 720)));
 
             Harmony = new Harmony(PluginGuid);
-            try
-            {
-                Harmony.PatchAll(typeof(Plugin).Assembly);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Harmony patch initialisation failed: " + ex);
-            }
+            try { Harmony.PatchAll(typeof(Plugin).Assembly); }
+            catch (Exception ex) { Logger.LogError("Harmony patch initialisation failed: " + ex); }
 
             Logger.LogInfo(PluginName + " " + PluginVersion + " loaded.");
-            if (LogCompatibilityReport.Value)
+            if (EnableDiagnostics.Value && LogCompatibilityReport.Value)
                 CompatibilityReport.Write(Logger);
-            if (EnableDiagnostics.Value && EnableLongSessionMonitor.Value)
-                SessionMonitor.Start(Logger, LongSessionWarningMinutes.Value);
+        }
+
+        private void Update()
+        {
+            if (!EnableDiagnostics.Value || !EnableLongSessionMonitor.Value) return;
+            var seconds = _uptime.Elapsed.TotalSeconds;
+            if (seconds < _nextSnapshotSeconds) return;
+
+            _nextSnapshotSeconds += 300;
+            var managedMb = GC.GetTotalMemory(false) / (1024f * 1024f);
+            Logger.LogInfo(string.Format("[Session] Uptime {0:F0} min; managed heap estimate {1:F1} MiB.",
+                seconds / 60.0, managedMb));
+
+            if (!_warned && seconds >= LongSessionWarningMinutes.Value * 60.0)
+            {
+                _warned = true;
+                Logger.LogWarning("[Session] Long-session threshold reached. Snapshot only; no automatic cleanup was run.");
+            }
         }
 
         private void OnDestroy()
         {
             try { Harmony?.UnpatchSelf(); }
             catch (Exception ex) { Logger.LogWarning("Unpatch cleanup failed: " + ex.Message); }
-            SessionMonitor.Stop();
             if (Instance == this) Instance = null;
         }
     }
