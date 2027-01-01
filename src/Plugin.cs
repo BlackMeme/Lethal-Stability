@@ -18,7 +18,11 @@ namespace LethalStability
         internal static ConfigEntry<bool> EnableDiagnostics;
         internal static ConfigEntry<bool> LogCompatibilityReport;
         internal static ConfigEntry<bool> EnableLongSessionMonitor;
-        internal static ConfigEntry<int> LongSessionWarningMinutes;\n        internal static ConfigEntry<bool> EnableRansomConfigSanitizer;\n        internal static ConfigEntry<bool> EnableRoombaCompatibility;\n        internal static ConfigEntry<bool> EnableSnowyLibNullGuard;\n        internal static ConfigEntry<bool> EnableSonicRingRpcGuard;
+        internal static ConfigEntry<int> LongSessionWarningMinutes;
+        internal static ConfigEntry<bool> EnableRansomConfigSanitizer;
+        internal static ConfigEntry<bool> EnableRoombaCompatibility;
+        internal static ConfigEntry<bool> EnableSnowyLibNullGuard;
+        internal static ConfigEntry<bool> EnableSonicRingRpcGuard;
 
         private readonly Stopwatch _uptime = Stopwatch.StartNew();
         private long _nextSnapshotSeconds = 300;
@@ -27,6 +31,7 @@ namespace LethalStability
         private void Awake()
         {
             Instance = this;
+
             EnableDiagnostics = Config.Bind("General", "Enable diagnostics", true,
                 "Record low-volume diagnostic information to help identify compatibility and long-session issues.");
             LogCompatibilityReport = Config.Bind("Diagnostics", "Log compatibility report", true,
@@ -36,6 +41,20 @@ namespace LethalStability
             LongSessionWarningMinutes = Config.Bind("Diagnostics", "Long session warning minutes", 90,
                 new ConfigDescription("Warn once after this many minutes in a session.", new AcceptableValueRange<int>(15, 720)));
 
+            EnableRansomConfigSanitizer = Config.Bind("Compatibility", "Fix invalid Ransom / Scopophobia config keys", true,
+                "Replaces invalid BepInEx config-key characters only when called by the affected config registration methods.");
+            EnableRoombaCompatibility = Config.Bind("Compatibility", "Fix LethalThings Roomba targeting API", true,
+                "Bridges the obsolete TargetClosestPlayer call used by the affected LethalThings Roomba build.");
+            EnableSnowyLibNullGuard = Config.Bind("Compatibility", "Guard SnowyLib enemy targeting null errors", true,
+                "Suppresses only NullReferenceException from SnowyLib.TargetClosestEnemy when called by SCP-999.");
+            EnableSonicRingRpcGuard = Config.Bind("Compatibility", "Guard Sonic ring RPC on despawned items", true,
+                "Prevents Sonic False Ring activation from sending a server RPC when its NetworkObject is no longer spawned.");
+
+            PatchSettings.RansomConfigSanitizer = EnableRansomConfigSanitizer;
+            PatchSettings.RoombaApiCompatibility = EnableRoombaCompatibility;
+            PatchSettings.SnowyLibNullGuard = EnableSnowyLibNullGuard;
+            PatchSettings.SonicRingRpcGuard = EnableSonicRingRpcGuard;
+
             Harmony = new Harmony(PluginGuid);
             try { Harmony.PatchAll(typeof(Plugin).Assembly); }
             catch (Exception ex) { Logger.LogError("Harmony patch initialisation failed: " + ex); }
@@ -43,7 +62,9 @@ namespace LethalStability
             Logger.LogInfo(PluginName + " " + PluginVersion + " loaded.");
             Logger.LogInfo("[Compatibility] Ransom config sanitizer: " + EnableRansomConfigSanitizer.Value +
                 "; Roomba API bridge: " + EnableRoombaCompatibility.Value +
-                "; SnowyLib null guard: " + EnableSnowyLibNullGuard.Value);
+                "; SnowyLib null guard: " + EnableSnowyLibNullGuard.Value +
+                "; Sonic RPC guard: " + EnableSonicRingRpcGuard.Value);
+
             if (EnableDiagnostics.Value && LogCompatibilityReport.Value)
                 CompatibilityReport.Write(Logger);
         }
