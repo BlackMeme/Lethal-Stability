@@ -12,7 +12,7 @@ namespace LethalStability
     {
         internal static ConfigEntry<bool> RansomConfigSanitizer;
         internal static ConfigEntry<bool> RoombaApiCompatibility;
-        internal static ConfigEntry<bool> SnowyLibNullGuard;
+        internal static ConfigEntry<bool> SnowyLibNullGuard;\n        internal static ConfigEntry<bool> SonicRingRpcGuard;
         internal static ConfigEntry<bool> VerbosePatchLogging;
         internal static readonly HashSet<string> SanitizedConfigKeys = new HashSet<string>();
         internal static bool SnowyWarningLogged;
@@ -182,6 +182,62 @@ namespace LethalStability
                 return null;
             }
             return __exception;
+        }
+    }
+}
+
+
+    // A Sonic False Ring can outlive/despawn its NetworkObject while its activation
+    // callback still attempts to send an RPC. Skip only that invalid activation.
+    [HarmonyPatch]
+    internal static class SonicFalseRingNetworkGuardPatch
+    {
+        private static bool _warningLogged;
+
+        private static bool Prepare() =>
+            PatchSettings.SonicRingRpcGuard != null &&
+            PatchSettings.SonicRingRpcGuard.Value &&
+            AccessTools.TypeByName("GottaGoLethal.MonoBehaviours.SonicFalseRing") != null;
+
+        private static MethodBase TargetMethod()
+        {
+            var type = AccessTools.TypeByName("GottaGoLethal.MonoBehaviours.SonicFalseRing");
+            return type == null ? null : AccessTools.Method(type, "ItemActivate");
+        }
+
+        private static bool Prefix(object __instance)
+        {
+            if (__instance == null) return false;
+            try
+            {
+                var type = __instance.GetType();
+                var property = type.GetProperty("NetworkObject", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                var networkObject = property?.GetValue(__instance, null);
+                if (networkObject == null)
+                {
+                    var field = type.GetField("NetworkObject", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    networkObject = field?.GetValue(__instance);
+                }
+
+                if (networkObject == null) return true;
+
+                var spawnedProperty = networkObject.GetType().GetProperty("IsSpawned",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (spawnedProperty == null || !(spawnedProperty.GetValue(networkObject, null) is bool isSpawned) || isSpawned)
+                    return true;
+
+                if (!_warningLogged)
+                {
+                    _warningLogged = true;
+                    Plugin.Instance?.Logger.LogWarning("[Compatibility] Blocked Sonic False Ring activation because its NetworkObject was already despawned. The invalid RPC was not sent.");
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Instance?.Logger.LogDebug("[Compatibility] Sonic ring spawn-state check failed; leaving vanilla activation untouched: " + ex.Message);
+                return true;
+            }
         }
     }
 }
