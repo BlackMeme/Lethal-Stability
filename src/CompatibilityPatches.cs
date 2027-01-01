@@ -14,6 +14,7 @@ namespace LethalStability
         internal static ConfigEntry<bool> RoombaApiCompatibility;
         internal static ConfigEntry<bool> SnowyLibNullGuard;
         internal static ConfigEntry<bool> SonicRingRpcGuard;
+        internal static ConfigEntry<bool> RedLocustNullGuard;
         internal static readonly HashSet<string> SanitizedConfigKeys = new HashSet<string>();
         internal static bool SnowyWarningLogged;
     }
@@ -243,3 +244,54 @@ namespace LethalStability
         }
     }
 }
+
+    // Narrow containment for the repeated RedLocustBees.IsHiveMissing null reference.
+    // The guard is deliberately limited to this mod's AI interval and this exact stack frame.
+    [HarmonyPatch]
+    internal static class RedLocustBeesNullGuardPatch
+    {
+        private static bool _warningLogged;
+
+        private static Type FindTargetType()
+        {
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type[] types;
+                try { types = assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+                catch { continue; }
+
+                var match = types.FirstOrDefault(t => t.Name == "RedLocustBees" &&
+                    t.GetMethod("DoAIInterval", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null);
+                if (match != null) return match;
+            }
+            return null;
+        }
+
+        private static bool Prepare() =>
+            PatchSettings.RedLocustNullGuard != null &&
+            PatchSettings.RedLocustNullGuard.Value &&
+            FindTargetType() != null;
+
+        private static MethodBase TargetMethod()
+        {
+            var type = FindTargetType();
+            return type == null ? null : AccessTools.Method(type, "DoAIInterval");
+        }
+
+        private static Exception Finalizer(Exception __exception)
+        {
+            if (!(__exception is NullReferenceException) ||
+                PatchSettings.RedLocustNullGuard == null ||
+                !PatchSettings.RedLocustNullGuard.Value ||
+                (__exception.StackTrace ?? "").IndexOf("IsHiveMissing", StringComparison.OrdinalIgnoreCase) < 0)
+                return __exception;
+
+            if (!_warningLogged)
+            {
+                _warningLogged = true;
+                Plugin.Log.LogWarning("[Compatibility] Contained a NullReferenceException originating from RedLocustBees.IsHiveMissing. This prevents repeated AI exception spam; the underlying missing hive state still needs in-game validation.");
+            }
+            return null;
+        }
+    }
