@@ -171,7 +171,8 @@ namespace LethalStability
         {
             if (__exception is NullReferenceException &&
                 PatchSettings.SnowyLibNullGuard != null &&
-                PatchSettings.SnowyLibNullGuard.Value)
+                PatchSettings.SnowyLibNullGuard.Value &&
+                (__exception.StackTrace ?? "").IndexOf("SCP999", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 if (!PatchSettings.SnowyWarningLogged)
                 {
