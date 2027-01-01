@@ -68,6 +68,11 @@ namespace LethalStability
     [HarmonyPatch]
     internal static class RoombaTargetClosestPlayerPatch
     {
+        private static bool Prepare() =>
+            PatchSettings.RoombaApiCompatibility != null &&
+            PatchSettings.RoombaApiCompatibility.Value &&
+            AccessTools.TypeByName("LethalThings.RoombaAI") != null;
+
         private static MethodBase TargetMethod()
         {
             var type = AccessTools.TypeByName("LethalThings.RoombaAI");
@@ -102,9 +107,9 @@ namespace LethalStability
             }
 
             if (replaced > 0)
-                Plugin.Instance?.Logger.LogInfo("[Compatibility] Installed LethalThings Roomba TargetClosestPlayer compatibility bridge.");
+                Plugin.Log.LogInfo("[Compatibility] Installed LethalThings Roomba TargetClosestPlayer compatibility bridge.");
             else
-                Plugin.Instance?.Logger.LogWarning("[Compatibility] Roomba compatibility enabled, but the expected obsolete call was not found. No Roomba IL was changed.");
+                Plugin.Log.LogWarning("[Compatibility] Roomba compatibility enabled, but the expected obsolete call was not found. No Roomba IL was changed.");
         }
 
         // Stack-compatible replacement for the obsolete instance call.
@@ -150,7 +155,7 @@ namespace LethalStability
             }
             catch (Exception ex)
             {
-                Plugin.Instance?.Logger.LogWarning("[Compatibility] Roomba target bridge failed safely: " + ex.GetBaseException().Message);
+                Plugin.Log.LogWarning("[Compatibility] Roomba target bridge failed safely: " + ex.GetBaseException().Message);
             }
 
             return false;
@@ -162,6 +167,11 @@ namespace LethalStability
     [HarmonyPatch]
     internal static class SnowyLibTargetNullGuardPatch
     {
+        private static bool Prepare() =>
+            PatchSettings.SnowyLibNullGuard != null &&
+            PatchSettings.SnowyLibNullGuard.Value &&
+            AccessTools.TypeByName("SnowyLib.EnemyAIExtensions") != null;
+
         private static MethodBase TargetMethod()
         {
             var type = AccessTools.TypeByName("SnowyLib.EnemyAIExtensions");
@@ -180,7 +190,7 @@ namespace LethalStability
                 if (!PatchSettings.SnowyWarningLogged)
                 {
                     PatchSettings.SnowyWarningLogged = true;
-                    Plugin.Instance?.Logger.LogWarning("[Compatibility] Suppressed a NullReferenceException from SnowyLib.TargetClosestEnemy. SCP-999 will retry targeting on its next AI interval.");
+                    Plugin.Log.LogWarning("[Compatibility] Suppressed a NullReferenceException from SnowyLib.TargetClosestEnemy. SCP-999 will retry targeting on its next AI interval.");
                 }
                 return null;
             }
@@ -230,13 +240,13 @@ namespace LethalStability
                 if (!_warningLogged)
                 {
                     _warningLogged = true;
-                    Plugin.Instance?.Logger.LogWarning("[Compatibility] Blocked Sonic False Ring activation because its NetworkObject was already despawned. The invalid RPC was not sent.");
+                    Plugin.Log.LogWarning("[Compatibility] Blocked Sonic False Ring activation because its NetworkObject was already despawned. The invalid RPC was not sent.");
                 }
                 return false;
             }
             catch (Exception ex)
             {
-                Plugin.Instance?.Logger.LogDebug("[Compatibility] Sonic ring spawn-state check failed; leaving vanilla activation untouched: " + ex.Message);
+                Plugin.Log.LogDebug("[Compatibility] Sonic ring spawn-state check failed; leaving vanilla activation untouched: " + ex.Message);
                 return true;
             }
         }
