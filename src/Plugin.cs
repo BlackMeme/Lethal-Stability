@@ -13,7 +13,7 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.4.0";
+        public const string PluginVersion = "0.5.0";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
@@ -66,7 +66,7 @@ namespace LethalStability
 
             EnableRansomConfigSanitizer = Config.Bind("Compatibility", "Fix invalid Ransom / Scopophobia config keys", true,
                 "Replaces invalid BepInEx config-key characters only when called by the affected config registration methods.");
-            EnableRoombaCompatibility = Config.Bind("Compatibility", "Fix LethalThings Roomba targeting API", true,
+            EnableRoombaCompatibility = Config.Bind("Compatibility", "Fix LethalThings Roomba targeting API", false,
                 "Experimental bridge for the obsolete TargetClosestPlayer call used by the affected LethalThings Roomba build.");
             EnableSnowyLibNullGuard = Config.Bind("Compatibility", "Guard SnowyLib enemy targeting null errors", true,
                 "Suppresses only NullReferenceException from SnowyLib.TargetClosestEnemy when called by SCP-999.");
@@ -112,6 +112,7 @@ namespace LethalStability
                 _optionalPatchesAttempted = true;
                 InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
+                InstallPatch(typeof(Scp999AiNullGuardPatch), "SCP-999 AI interval targeting guard");
                 InstallPatch(typeof(SonicFalseRingNetworkGuardPatch), "Sonic False Ring RPC guard");
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
                 InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
