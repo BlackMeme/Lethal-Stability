@@ -185,8 +185,6 @@ namespace LethalStability
             return __exception;
         }
     }
-}
-
 
     // A Sonic False Ring can outlive/despawn its NetworkObject while its activation
     // callback still attempts to send an RPC. Skip only that invalid activation.
