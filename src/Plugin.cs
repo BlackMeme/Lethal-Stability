@@ -13,7 +13,7 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.3.0";
+        public const string PluginVersion = "0.4.0";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
@@ -26,6 +26,7 @@ namespace LethalStability
         internal static ConfigEntry<bool> EnableRoombaCompatibility;
         internal static ConfigEntry<bool> EnableSnowyLibNullGuard;
         internal static ConfigEntry<bool> EnableSonicRingRpcGuard;
+        internal static ConfigEntry<bool> EnableRedLocustNullGuard;
         internal static ConfigEntry<bool> EnablePerformanceDiagnostics;
         internal static ConfigEntry<bool> ShowFpsOverlay;
         internal static ConfigEntry<int> FrameSpikeThresholdMs;
@@ -71,6 +72,8 @@ namespace LethalStability
                 "Suppresses only NullReferenceException from SnowyLib.TargetClosestEnemy when called by SCP-999.");
             EnableSonicRingRpcGuard = Config.Bind("Compatibility", "Guard Sonic ring RPC on despawned items", true,
                 "Prevents Sonic False Ring activation from sending a server RPC when its NetworkObject is no longer spawned.");
+            EnableRedLocustNullGuard = Config.Bind("Compatibility", "Guard Red Locust Bees hive null errors", true,
+                "Contains only NullReferenceException instances originating from RedLocustBees.IsHiveMissing during its AI interval.");
 
             EnablePerformanceDiagnostics = Config.Bind("Performance", "Enable performance diagnostics", true,
                 "Collect low-overhead frame-time, stutter, managed-memory and GC counters.");
@@ -110,6 +113,8 @@ namespace LethalStability
                 InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
                 InstallPatch(typeof(SonicFalseRingNetworkGuardPatch), "Sonic False Ring RPC guard");
+                PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
+                InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
             }
 
             if (EnableDiagnostics.Value && EnablePerformanceDiagnostics.Value)
@@ -194,10 +199,7 @@ namespace LethalStability
                 _overlayStyle.normal.textColor = Color.white;
             }
 
-            float heap = GC.GetTotalMemory(false) / (1024f * 1024f);
-            string content = string.Format("LETHAL STABILITY\nFPS: {0:F0}   Frame: {1:F1} ms\nMax frame: {2:F1} ms   Stutters/s: {3}\nManaged heap: {4:F0} MiB\nGC: {5}/{6}/{7}",
-                _fps, _frameTimeMs, _maxFrameTimeMs, _spikesLastSample, heap, _gc0, _gc1, _gc2);
-            GUI.Box(new Rect(12f, 12f, 235f, 104f), content, _overlayStyle);
+            GUI.Box(new Rect(12f, 12f, 235f, 104f), _overlayText, _overlayStyle);
         }
 
         private void OnDestroy()
