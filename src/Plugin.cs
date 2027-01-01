@@ -4,6 +4,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using System;
 using System.Diagnostics;
+using UnityEngine;
 
 namespace LethalStability
 {
@@ -12,7 +13,7 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.2.0";
+        public const string PluginVersion = "0.3.0";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
@@ -25,10 +26,28 @@ namespace LethalStability
         internal static ConfigEntry<bool> EnableRoombaCompatibility;
         internal static ConfigEntry<bool> EnableSnowyLibNullGuard;
         internal static ConfigEntry<bool> EnableSonicRingRpcGuard;
+        internal static ConfigEntry<bool> EnablePerformanceDiagnostics;
+        internal static ConfigEntry<bool> ShowFpsOverlay;
+        internal static ConfigEntry<int> FrameSpikeThresholdMs;
 
         private readonly Stopwatch _uptime = Stopwatch.StartNew();
         private long _nextSnapshotSeconds = 300;
         private bool _warned;
+        private bool _optionalPatchesAttempted;
+        private float _sampleElapsed;
+        private float _sampleFrameTimeTotal;
+        private float _sampleFrameTimeMax;
+        private int _sampleFrames;
+        private int _sampleSpikes;
+        private float _fps;
+        private float _frameTimeMs;
+        private float _maxFrameTimeMs;
+        private int _spikesLastSample;
+        private int _gc0;
+        private int _gc1;
+        private int _gc2;
+        private float _nextOverlayRefresh;
+        private GUIStyle _overlayStyle;
 
         private void Awake()
         {
@@ -38,7 +57,7 @@ namespace LethalStability
             EnableDiagnostics = Config.Bind("General", "Enable diagnostics", true,
                 "Record low-volume diagnostic information to help identify compatibility and long-session issues.");
             LogCompatibilityReport = Config.Bind("Diagnostics", "Log compatibility report", true,
-                "Report whether known methods and mod assemblies are present. This does not change other mods.");
+                "Report whether known methods and mod assemblies are present.");
             EnableLongSessionMonitor = Config.Bind("Diagnostics", "Monitor long sessions", true,
                 "Log periodic managed-memory and session-duration snapshots. No forced garbage collection is performed.");
             LongSessionWarningMinutes = Config.Bind("Diagnostics", "Long session warning minutes", 90,
@@ -47,11 +66,18 @@ namespace LethalStability
             EnableRansomConfigSanitizer = Config.Bind("Compatibility", "Fix invalid Ransom / Scopophobia config keys", true,
                 "Replaces invalid BepInEx config-key characters only when called by the affected config registration methods.");
             EnableRoombaCompatibility = Config.Bind("Compatibility", "Fix LethalThings Roomba targeting API", true,
-                "Bridges the obsolete TargetClosestPlayer call used by the affected LethalThings Roomba build.");
+                "Experimental bridge for the obsolete TargetClosestPlayer call used by the affected LethalThings Roomba build.");
             EnableSnowyLibNullGuard = Config.Bind("Compatibility", "Guard SnowyLib enemy targeting null errors", true,
                 "Suppresses only NullReferenceException from SnowyLib.TargetClosestEnemy when called by SCP-999.");
             EnableSonicRingRpcGuard = Config.Bind("Compatibility", "Guard Sonic ring RPC on despawned items", true,
                 "Prevents Sonic False Ring activation from sending a server RPC when its NetworkObject is no longer spawned.");
+
+            EnablePerformanceDiagnostics = Config.Bind("Performance", "Enable performance diagnostics", true,
+                "Collect low-overhead frame-time, stutter, managed-memory and GC counters.");
+            ShowFpsOverlay = Config.Bind("Performance", "Show FPS overlay", true,
+                "Display a small FPS and performance overlay in the top-left corner. Disable to hide it.");
+            FrameSpikeThresholdMs = Config.Bind("Performance", "Frame spike threshold (ms)", 50,
+                new ConfigDescription("Count frames slower than this threshold as stutters.", new AcceptableValueRange<int>(16, 250)));
 
             PatchSettings.RansomConfigSanitizer = EnableRansomConfigSanitizer;
             PatchSettings.RoombaApiCompatibility = EnableRoombaCompatibility;
@@ -59,14 +85,16 @@ namespace LethalStability
             PatchSettings.SonicRingRpcGuard = EnableSonicRingRpcGuard;
 
             Harmony = new Harmony(PluginGuid);
-            try { Harmony.PatchAll(typeof(Plugin).Assembly); }
-            catch (Exception ex) { Logger.LogError("Harmony patch initialisation failed: " + ex); }
+
+            // Install the config constructor guard immediately; Ransom may register its
+            // invalid keys during its own Awake. Keep it isolated from optional mod patches.
+            InstallPatch(typeof(InvalidConfigDefinitionPatch), "Ransom config sanitizer");
 
             Logger.LogInfo(PluginName + " " + PluginVersion + " loaded.");
-            Logger.LogInfo("[Compatibility] Ransom config sanitizer: " + EnableRansomConfigSanitizer.Value +
-                "; Roomba API bridge: " + EnableRoombaCompatibility.Value +
-                "; SnowyLib null guard: " + EnableSnowyLibNullGuard.Value +
-                "; Sonic RPC guard: " + EnableSonicRingRpcGuard.Value);
+            Logger.LogInfo("[Compatibility] Optional mod patches will be installed after plugin loading, independently.");
+            Logger.LogInfo("[Performance] Diagnostics: " + EnablePerformanceDiagnostics.Value +
+                "; FPS overlay: " + ShowFpsOverlay.Value +
+                "; frame spike threshold: " + FrameSpikeThresholdMs.Value + " ms.");
 
             if (EnableDiagnostics.Value && LogCompatibilityReport.Value)
                 CompatibilityReport.Write(Logger);
@@ -74,20 +102,102 @@ namespace LethalStability
 
         private void Update()
         {
+            // BepInEx loads plugins sequentially during startup. The first Update runs
+            // after the plugin Awake chain, so optional dependencies can be detected.
+            if (!_optionalPatchesAttempted)
+            {
+                _optionalPatchesAttempted = true;
+                InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
+                InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
+                InstallPatch(typeof(SonicFalseRingNetworkGuardPatch), "Sonic False Ring RPC guard");
+            }
+
+            if (EnableDiagnostics.Value && EnablePerformanceDiagnostics.Value)
+                SamplePerformance();
+
             if (!EnableDiagnostics.Value || !EnableLongSessionMonitor.Value) return;
             var seconds = _uptime.Elapsed.TotalSeconds;
             if (seconds < _nextSnapshotSeconds) return;
 
             _nextSnapshotSeconds += 300;
             var managedMb = GC.GetTotalMemory(false) / (1024f * 1024f);
-            Logger.LogInfo(string.Format("[Session] Uptime {0:F0} min; managed heap estimate {1:F1} MiB.",
-                seconds / 60.0, managedMb));
+            Logger.LogInfo(string.Format("[Session] Uptime {0:F0} min; managed heap {1:F1} MiB; FPS {2:F1}; frame {3:F1} ms; max frame {4:F1} ms; stutters in last sample {5}; GC {6}/{7}/{8}.",
+                seconds / 60.0, managedMb, _fps, _frameTimeMs, _maxFrameTimeMs, _spikesLastSample, _gc0, _gc1, _gc2));
 
             if (!_warned && seconds >= LongSessionWarningMinutes.Value * 60.0)
             {
                 _warned = true;
                 Logger.LogWarning("[Session] Long-session threshold reached. Snapshot only; no automatic cleanup was run.");
             }
+        }
+
+        private void InstallPatch(Type patchType, string label)
+        {
+            try
+            {
+                var patched = Harmony.CreateClassProcessor(patchType).Patch();
+                int count = 0;
+                if (patched != null)
+                    foreach (var method in patched) count++;
+                Logger.LogInfo("[Harmony] " + label + ": completed (" + count + " patch method(s)).");
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError("[Harmony] " + label + " failed independently; other patches remain active. " + ex);
+            }
+        }
+
+        private void SamplePerformance()
+        {
+            float dt = Time.unscaledDeltaTime;
+            if (dt <= 0f || float.IsNaN(dt) || float.IsInfinity(dt)) return;
+
+            float ms = dt * 1000f;
+            _sampleFrameTimeTotal += ms;
+            if (ms > _sampleFrameTimeMax) _sampleFrameTimeMax = ms;
+            _sampleFrames++;
+            if (ms >= FrameSpikeThresholdMs.Value) _sampleSpikes++;
+            _sampleElapsed += dt;
+
+            if (_sampleElapsed < 1f) return;
+            _fps = _sampleFrames / _sampleElapsed;
+            _frameTimeMs = _sampleFrames > 0 ? _sampleFrameTimeTotal / _sampleFrames : 0f;
+            _maxFrameTimeMs = _sampleFrameTimeMax;
+            _spikesLastSample = _sampleSpikes;
+            _gc0 = GC.CollectionCount(0);
+            _gc1 = GC.CollectionCount(1);
+            _gc2 = GC.CollectionCount(2);
+
+            _sampleElapsed = 0f;
+            _sampleFrameTimeTotal = 0f;
+            _sampleFrameTimeMax = 0f;
+            _sampleFrames = 0;
+            _sampleSpikes = 0;
+        }
+
+        private void OnGUI()
+        {
+            if (!ShowFpsOverlay.Value || !EnableDiagnostics.Value || !EnablePerformanceDiagnostics.Value)
+                return;
+            if (Time.unscaledTime < _nextOverlayRefresh) return;
+            _nextOverlayRefresh = Time.unscaledTime + 0.1f;
+
+            if (_overlayStyle == null)
+            {
+                _overlayStyle = new GUIStyle(GUI.skin.box)
+                {
+                    alignment = TextAnchor.UpperLeft,
+                    fontSize = 13,
+                    richText = false,
+                    padding = new RectOffset(9, 9, 6, 6)
+                };
+                _overlayStyle.normal.textColor = Color.white;
+            }
+
+            float heap = GC.GetTotalMemory(false) / (1024f * 1024f);
+            string content = string.Format("LETHAL STABILITY\nFPS: {0:F0}   Frame: {1:F1} ms\nMax frame: {2:F1} ms   Stutters/s: {3}\nManaged heap: {4:F0} MiB\nGC: {5}/{6}/{7}",
+                _fps, _frameTimeMs, _maxFrameTimeMs, _spikesLastSample, heap, _gc0, _gc1, _gc2);
+            GUI.Box(new Rect(12f, 12f, 235f, 104f), content, _overlayStyle);
         }
 
         private void OnDestroy()
