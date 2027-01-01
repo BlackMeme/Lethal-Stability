@@ -294,4 +294,54 @@ namespace LethalStability
             return null;
         }
     }
+
+    // Catch the exact SnowyLib targeting failure at SCP-999's AI interval boundary.
+    // The prior SnowyLib overload patch did not catch the runtime overload used by v2.4.0.
+    [HarmonyPatch]
+    internal static class Scp999AiNullGuardPatch
+    {
+        private static bool _warningLogged;
+
+        private static Type FindTargetType()
+        {
+            var direct = AccessTools.TypeByName("SCP999.SCP999AI");
+            if (direct != null) return direct;
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type[] types;
+                try { types = assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+                catch { continue; }
+                var match = types.FirstOrDefault(t => t.Name == "SCP999AI");
+                if (match != null) return match;
+            }
+            return null;
+        }
+
+        private static bool Prepare() =>
+            PatchSettings.SnowyLibNullGuard != null &&
+            PatchSettings.SnowyLibNullGuard.Value && FindTargetType() != null;
+
+        private static MethodBase TargetMethod()
+        {
+            var type = FindTargetType();
+            return type == null ? null : AccessTools.Method(type, "DoAIInterval");
+        }
+
+        private static Exception Finalizer(Exception __exception)
+        {
+            if (!(__exception is NullReferenceException) ||
+                PatchSettings.SnowyLibNullGuard == null || !PatchSettings.SnowyLibNullGuard.Value ||
+                (__exception.StackTrace ?? "").IndexOf("SnowyLib.EnemyAIExtensions.TargetClosestEnemy", StringComparison.OrdinalIgnoreCase) < 0)
+                return __exception;
+
+            if (!_warningLogged)
+            {
+                _warningLogged = true;
+                Plugin.Log.LogWarning("[Compatibility] Contained SCP-999's repeated SnowyLib targeting NullReferenceException at DoAIInterval. This prevents the exception loop but does not yet restore a valid follow target.");
+            }
+            return null;
+        }
+    }
+
 }
