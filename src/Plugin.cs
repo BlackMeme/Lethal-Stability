@@ -13,7 +13,7 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.6.1";
+        public const string PluginVersion = "0.6.2";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
@@ -31,6 +31,7 @@ namespace LethalStability
         internal static ConfigEntry<bool> ShowFpsOverlay;
         internal static ConfigEntry<int> FrameSpikeThresholdMs;
         internal static ConfigEntry<KeyboardShortcut> SpawnTetoDebugShortcut;
+        internal static ConfigEntry<KeyboardShortcut> ToggleFpsOverlayShortcut;
 
         private readonly Stopwatch _uptime = Stopwatch.StartNew();
         private long _nextSnapshotSeconds = 300;
@@ -71,7 +72,7 @@ namespace LethalStability
                 "Experimental bridge for the obsolete TargetClosestPlayer call used by the affected LethalThings Roomba build.");
             EnableSnowyLibNullGuard = Config.Bind("Compatibility", "Guard SnowyLib enemy targeting null errors", true,
                 "Suppresses only NullReferenceException from SnowyLib.TargetClosestEnemy when called by SCP-999.");
-            EnableSonicRingRpcGuard = Config.Bind("Compatibility", "Guard Sonic ring RPC on despawned items", true,
+            EnableSonicRingRpcGuard = Config.Bind("Compatibility", "Guard Sonic ring RPC on despawned items", false,
                 "Prevents Sonic False Ring activation from sending a server RPC when its NetworkObject is no longer spawned.");
             EnableRedLocustNullGuard = Config.Bind("Compatibility", "Guard Red Locust Bees hive null errors", true,
                 "Contains only NullReferenceException instances originating from RedLocustBees.IsHiveMissing during its AI interval.");
@@ -80,6 +81,9 @@ namespace LethalStability
                 "Collect low-overhead frame-time, stutter, managed-memory and GC counters.");
             ShowFpsOverlay = Config.Bind("Performance", "Show FPS overlay", true,
                 "Display a small FPS and performance overlay in the top-left corner. Disable to hide it.");
+            ToggleFpsOverlayShortcut = Config.Bind("Performance", "Toggle FPS overlay shortcut",
+                new KeyboardShortcut(KeyCode.F9),
+                "Press this key in-game to show or hide the performance overlay. The setting is saved.");
             FrameSpikeThresholdMs = Config.Bind("Performance", "Frame spike threshold (ms)", 50,
                 new ConfigDescription("Count frames slower than this threshold as stutters.", new AcceptableValueRange<int>(16, 250)));
             SpawnTetoDebugShortcut = Config.Bind("Debug", "Spawn Teto Fumo test item", new KeyboardShortcut(KeyCode.F8),
@@ -110,6 +114,12 @@ namespace LethalStability
         {
             if (SpawnTetoDebugShortcut != null)
                 TetoDebugSpawner.TrySpawn(SpawnTetoDebugShortcut.Value);
+            if (ToggleFpsOverlayShortcut != null && ToggleFpsOverlayShortcut.Value.IsDown())
+            {
+                ShowFpsOverlay.Value = !ShowFpsOverlay.Value;
+                Config.Save();
+                Logger.LogInfo("[Performance] FPS overlay " + (ShowFpsOverlay.Value ? "enabled" : "disabled") + ".");
+            }
             // BepInEx loads plugins sequentially during startup. The first Update runs
             // after the plugin Awake chain, so optional dependencies can be detected.
             if (!_optionalPatchesAttempted)
@@ -118,11 +128,12 @@ namespace LethalStability
                 InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
                 InstallPatch(typeof(Scp999AiNullGuardPatch), "SCP-999 AI interval targeting guard");
-                InstallPatch(typeof(SonicFalseRingNetworkGuardPatch), "Sonic False Ring activation guard");
-                InstallPatch(typeof(SonicFalseRingRpcBoundaryGuardPatch), "Sonic False Ring server RPC boundary guard");
+                // Do not install the previous Sonic RPC guards: testing showed that
+                // they did not repair the mod and could interfere with activation.
                 InstallPatch(typeof(RikaFurudeTargetingCompatibilityPatch), "Rika Furude targeting API bridge");
                 InstallPatch(typeof(RikaFurudeAnimationRpcGuardPatch), "Rika Furude animation RPC guard");
-                InstallPatch(typeof(DevilDealInteractionNetworkGuardPatch), "DevilDeal interaction network guard");
+                // The previous Dealer interaction guard could block valid interactions
+                // without repairing the underlying RPC. Leave the mod's interaction untouched.
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
                 InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
             }
