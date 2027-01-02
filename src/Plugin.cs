@@ -137,6 +137,7 @@ namespace LethalStability
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
                 InstallPatch(typeof(Scp999AiNullGuardPatch), "SCP-999 AI interval targeting guard");
                 InstallPatch(typeof(RikaFurudeTargetingCompatibilityPatch), "Rika Furude targeting API bridge");
+                InstallPatch(typeof(RikaFurudeAiFallbackGuardPatch), "Rika Furude AI exception-loop containment");
                 InstallPatch(typeof(RikaFurudeAnimationRpcGuardPatch), "Rika Furude animation RPC guard");
                 InstallPatch(typeof(SonicFalseRingRpcBoundaryGuardPatch), "Sonic False Ring network-registration guard");
                 InstallPatch(typeof(DevilDealEnsureDealerSpawnedPatch), "DevilDeal Dealer network-spawn repair");
