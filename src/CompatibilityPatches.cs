@@ -676,55 +676,11 @@ namespace LethalStability
 
         private static bool Prefix(object __instance)
         {
-            try
-            {
-                var networkObjectType = AccessTools.TypeByName("Unity.Netcode.NetworkObject");
-                var networkObject = networkObjectType == null ? null :
-                    (__instance as UnityEngine.Component)?.GetComponent(networkObjectType)
-                    ?? (__instance as UnityEngine.Component)?.GetComponentInParent(networkObjectType);
-                if (networkObject == null)
-                {
-                    WarnOnce("Dealer has no NetworkObject component; cannot repair its RPC registration.");
-                    return false;
-                }
+            if (NetworkObjectSafety.TryRepairRegistration(__instance))
+                return true;
 
-                bool spawned = (bool)(networkObjectType.GetProperty("IsSpawned")?.GetValue(networkObject, null) ?? false);
-                if (spawned) return true;
-
-                var managerType = AccessTools.TypeByName("Unity.Netcode.NetworkManager");
-                var manager = managerType?.GetProperty("Singleton", BindingFlags.Public | BindingFlags.Static)?.GetValue(null, null);
-                bool isServer = (bool)(managerType?.GetProperty("IsServer")?.GetValue(manager, null) ?? false);
-                bool listening = (bool)(managerType?.GetProperty("IsListening")?.GetValue(manager, null) ?? false);
-                if (manager == null || !isServer || !listening)
-                {
-                    WarnOnce("Dealer is not network-spawned on this client. The host must register the Dealer before interaction.");
-                    return false;
-                }
-
-                var spawn = networkObjectType.GetMethod("Spawn", BindingFlags.Instance | BindingFlags.Public,
-                    null, new[] { typeof(bool) }, null);
-                if (spawn == null)
-                {
-                    WarnOnce("NetworkObject.Spawn(bool) is unavailable; Dealer RPC cannot be repaired.");
-                    return false;
-                }
-
-                spawn.Invoke(networkObject, new object[] { true });
-                bool nowSpawned = (bool)(networkObjectType.GetProperty("IsSpawned")?.GetValue(networkObject, null) ?? false);
-                if (!nowSpawned)
-                {
-                    WarnOnce("Tried to register Dealer on the host, but Netcode did not mark it spawned.");
-                    return false;
-                }
-
-                WarnOnce("Registered the DevilDeal Dealer NetworkObject on the host. Interact once more to begin the deal.");
-                return false;
-            }
-            catch (Exception ex)
-            {
-                WarnOnce("Dealer network-spawn repair failed: " + ex.GetBaseException().Message);
-                return false;
-            }
+            WarnOnce("Dealer's NetworkObject is missing from the server spawn registry. The interaction was stopped instead of sending a broken RPC. Ensure the host runs Lethal Stability too.");
+            return false;
         }
 
         private static void WarnOnce(string message)
