@@ -13,7 +13,7 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.6.0";
+        public const string PluginVersion = "0.6.1";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
