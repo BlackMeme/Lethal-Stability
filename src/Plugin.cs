@@ -30,7 +30,7 @@ namespace LethalStability
         internal static ConfigEntry<bool> EnablePerformanceDiagnostics;
         internal static ConfigEntry<bool> ShowFpsOverlay;
         internal static ConfigEntry<int> FrameSpikeThresholdMs;
-        internal static ConfigEntry<KeyboardShortcut> SpawnTetoDebugShortcut;
+        internal static ConfigEntry<KeyboardShortcut> SpawnRikaDebugShortcut;
         internal static ConfigEntry<KeyboardShortcut> ToggleFpsOverlayShortcut;
 
         private readonly Stopwatch _uptime = Stopwatch.StartNew();
@@ -79,15 +79,15 @@ namespace LethalStability
 
             EnablePerformanceDiagnostics = Config.Bind("Performance", "Enable performance diagnostics", true,
                 "Collect low-overhead frame-time, stutter, managed-memory and GC counters.");
-            ShowFpsOverlay = Config.Bind("Performance", "Show FPS overlay", true,
+            ShowFpsOverlay = Config.Bind("Performance", "Show FPS overlay", false,
                 "Display a small FPS and performance overlay in the top-left corner. Disable to hide it.");
             ToggleFpsOverlayShortcut = Config.Bind("Performance", "Toggle FPS overlay shortcut",
                 new KeyboardShortcut(KeyCode.F9),
                 "Press this key in-game to show or hide the performance overlay. The setting is saved.");
             FrameSpikeThresholdMs = Config.Bind("Performance", "Frame spike threshold (ms)", 50,
                 new ConfigDescription("Count frames slower than this threshold as stutters.", new AcceptableValueRange<int>(16, 250)));
-            SpawnTetoDebugShortcut = Config.Bind("Debug", "Spawn Teto Fumo test item", new KeyboardShortcut(KeyCode.F8),
-                "Host-only temporary test key. Spawns the registered Teto Fumo item in front of you; pick it up and left-click to test its music.");
+            SpawnRikaDebugShortcut = Config.Bind("Debug", "Spawn Rika test enemy", new KeyboardShortcut(KeyCode.F8),
+                "Host-only diagnostic key. Attempts to spawn the registered Rika Furude enemy prefab near the host.");
 
             PatchSettings.RansomConfigSanitizer = EnableRansomConfigSanitizer;
             PatchSettings.RoombaApiCompatibility = EnableRoombaCompatibility;
@@ -112,8 +112,8 @@ namespace LethalStability
 
         private void Update()
         {
-            if (SpawnTetoDebugShortcut != null)
-                TetoDebugSpawner.TrySpawn(SpawnTetoDebugShortcut.Value);
+            if (SpawnRikaDebugShortcut != null)
+                RikaDebugSpawner.TrySpawn(SpawnRikaDebugShortcut.Value);
             if (ToggleFpsOverlayShortcut != null && ToggleFpsOverlayShortcut.Value.IsDown())
             {
                 ShowFpsOverlay.Value = !ShowFpsOverlay.Value;
