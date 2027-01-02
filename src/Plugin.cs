@@ -13,7 +13,7 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.6.5";
+        public const string PluginVersion = "0.6.6";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
@@ -139,10 +139,6 @@ namespace LethalStability
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
                 InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
             }
-
-            // Run after all BepInEx Awake methods so optional mod assemblies and
-            // their generated RPC initializer methods are present before first use.
-            LegacyRpcRegistration.Initialize();
 
             if (EnableDiagnostics.Value && EnablePerformanceDiagnostics.Value)
                 SamplePerformance();
