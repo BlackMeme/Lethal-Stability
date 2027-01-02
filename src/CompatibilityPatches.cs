@@ -639,7 +639,8 @@ namespace LethalStability
             {
                 var networkObjectType = AccessTools.TypeByName("Unity.Netcode.NetworkObject");
                 var networkObject = networkObjectType == null ? null :
-                    (__instance as UnityEngine.Component)?.GetComponent(networkObjectType);
+                    (__instance as UnityEngine.Component)?.GetComponent(networkObjectType)
+                    ?? (__instance as UnityEngine.Component)?.GetComponentInParent(networkObjectType);
                 if (networkObject == null)
                 {
                     WarnOnce("Dealer has no NetworkObject component; cannot repair its RPC registration.");
