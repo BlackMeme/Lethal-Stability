@@ -340,6 +340,8 @@ namespace LethalStability
     internal static class RikaFurudeTargetingCompatibilityPatch
     {
         private static bool _warningLogged;
+        private static bool _bridgeFailureLogged;
+        internal static bool BridgeInstalled;
         private static Type FindType()
         {
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -382,7 +384,10 @@ namespace LethalStability
                 yield return instruction;
             }
             if (replaced > 0)
+            {
+                BridgeInstalled = true;
                 Plugin.Log.LogInfo("[Compatibility] Rika Furude targeting API bridge installed (" + replaced + " call(s)).");
+            }
             else if (!_warningLogged)
             {
                 _warningLogged = true;
@@ -427,7 +432,48 @@ namespace LethalStability
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogWarning("[Compatibility] Rika targeting bridge failed safely: " + ex.GetBaseException().Message);
+                if (!_bridgeFailureLogged)
+                {
+                    _bridgeFailureLogged = true;
+                    Plugin.Log.LogWarning("[Compatibility] Rika targeting bridge failed safely; further repeats are suppressed: " + ex.GetBaseException().Message);
+                }
+            }
+            return false;
+        }
+    }
+
+    // If the obsolete call could not be rewritten, skip the broken AI interval instead
+    // of throwing MissingMethodException every update tick and destroying frame time.
+    [HarmonyPatch]
+    internal static class RikaFurudeAiFallbackGuardPatch
+    {
+        private static bool _warned;
+        private static Type FindType()
+        {
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type[] types;
+                try { types = assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+                catch { continue; }
+                var found = types.FirstOrDefault(t => t.Name == "Rika_FurudeAI");
+                if (found != null) return found;
+            }
+            return null;
+        }
+        private static bool Prepare() => FindType() != null;
+        private static MethodBase TargetMethod()
+        {
+            var type = FindType();
+            return type == null ? null : AccessTools.Method(type, "DoAIInterval");
+        }
+        private static bool Prefix()
+        {
+            if (RikaFurudeTargetingCompatibilityPatch.BridgeInstalled) return true;
+            if (!_warned)
+            {
+                _warned = true;
+                Plugin.Log.LogWarning("[Compatibility] Rika AI interval disabled because its obsolete targeting call could not be bridged. This prevents a repeated exception/FPS loop; the Rika model may remain stationary.");
             }
             return false;
         }
