@@ -95,13 +95,12 @@ namespace LethalStability
             int replaced = 0;
             foreach (var instruction in instructions)
             {
-                // The old method token may no longer resolve to a MethodInfo on v81.
-                // Match its metadata name as well as a resolved MethodInfo; the call-site
-                // still has the legacy (float, bool, float) stack shape.
-                string operandName = instruction.operand == null ? "" : instruction.operand.ToString();
-                bool isTargetCall = (instruction.operand is MethodInfo method && method.Name == "TargetClosestPlayer") ||
-                    operandName.IndexOf("TargetClosestPlayer", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (isTargetCall)
+                if (instruction.operand is MethodInfo method &&
+                    method.Name == "TargetClosestPlayer" &&
+                    method.GetParameters().Length == 3 &&
+                    method.GetParameters()[0].ParameterType == typeof(float) &&
+                    method.GetParameters()[1].ParameterType == typeof(bool) &&
+                    method.GetParameters()[2].ParameterType == typeof(float))
                 {
                     instruction.opcode = OpCodes.Call;
                     instruction.operand = replacement;
@@ -368,12 +367,13 @@ namespace LethalStability
             int replaced = 0;
             foreach (var instruction in instructions)
             {
-                if (instruction.operand is MethodInfo method &&
-                    method.Name == "TargetClosestPlayer" &&
-                    method.GetParameters().Length == 3 &&
-                    method.GetParameters()[0].ParameterType == typeof(float) &&
-                    method.GetParameters()[1].ParameterType == typeof(bool) &&
-                    method.GetParameters()[2].ParameterType == typeof(float))
+                // The old method token may no longer resolve to a MethodInfo on v81.
+                // Match its metadata name as well as a resolved MethodInfo; the call-site
+                // still has the legacy (float, bool, float) stack shape.
+                string operandName = instruction.operand == null ? "" : instruction.operand.ToString();
+                bool isTargetCall = (instruction.operand is MethodInfo method && method.Name == "TargetClosestPlayer") ||
+                    operandName.IndexOf("TargetClosestPlayer", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (isTargetCall)
                 {
                     instruction.opcode = OpCodes.Call;
                     instruction.operand = replacement;
