@@ -136,14 +136,14 @@ namespace LethalStability
                 InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
                 InstallPatch(typeof(Scp999AiNullGuardPatch), "SCP-999 AI interval targeting guard");
-                InstallPatch(typeof(RikaFurudeTargetingCompatibilityPatch), "Rika Furude targeting API bridge");
-                InstallPatch(typeof(RikaFurudeAiFallbackGuardPatch), "Rika Furude AI exception-loop containment");
-                InstallPatch(typeof(RikaFurudeAnimationRpcGuardPatch), "Rika Furude animation RPC guard");
-                InstallPatch(typeof(SonicFalseRingRpcBoundaryGuardPatch), "Sonic False Ring network-registration guard");
-                InstallPatch(typeof(DevilDealEnsureDealerSpawnedPatch), "DevilDeal Dealer network-spawn repair");
+                InstallPatch(typeof(RikaFurudeV81TargetingPatch), "Rika Furude v81 targeting API bridge");
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
                 InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
             }
+
+            // Run after all BepInEx Awake methods so optional mod assemblies and
+            // their generated RPC initializer methods are present before first use.
+            LegacyRpcRegistration.Initialize();
 
             if (EnableDiagnostics.Value && EnablePerformanceDiagnostics.Value)
                 SamplePerformance();
