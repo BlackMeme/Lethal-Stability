@@ -284,13 +284,17 @@ namespace LethalStability
                     if (singletonField != null) { try { singleton = singletonField.GetValue(null); } catch { } }
                 }
             }
-            if (singleton == null) return false;
+            // Unknown is not the same as despawned. If the runtime registry cannot be
+            // inspected (different Netcode version, missing member, or non-standard
+            // wrapper), let the original mod execute rather than breaking its interaction.
+            if (singleton == null) return true;
             var spawnManager = GetMember(singleton, "SpawnManager");
             var spawnedObjects = GetMember(spawnManager, "SpawnedObjects");
-            if (spawnedObjects == null) return false;
+            if (spawnedObjects == null) return true;
             var contains = spawnedObjects.GetType().GetMethod("ContainsKey", new[] { objectId.GetType() });
-            if (contains == null) return false;
-            return (bool)contains.Invoke(spawnedObjects, new[] { objectId });
+            if (contains == null) return true;
+            try { return (bool)contains.Invoke(spawnedObjects, new[] { objectId }); }
+            catch { return true; }
         }
     }
 
