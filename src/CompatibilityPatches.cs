@@ -601,6 +601,10 @@ namespace LethalStability
 }
 
 
+namespace LethalStability
+{
+
+
     // DevilDeal 1.0.4 calls its ServerRpc from OnInteract even when the Dealer's
     // NetworkObject has not entered Netcode's SpawnedObjects table. On the host,
     // register the already-loaded Dealer object before allowing the RPC to execute.
@@ -693,3 +697,5 @@ namespace LethalStability
             Plugin.Log.LogWarning("[DevilDeal] " + message);
         }
     }
+
+}
