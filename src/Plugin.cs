@@ -72,7 +72,7 @@ namespace LethalStability
                 "Experimental bridge for the obsolete TargetClosestPlayer call used by the affected LethalThings Roomba build.");
             EnableSnowyLibNullGuard = Config.Bind("Compatibility", "Guard SnowyLib enemy targeting null errors", true,
                 "Suppresses only NullReferenceException from SnowyLib.TargetClosestEnemy when called by SCP-999.");
-            EnableSonicRingRpcGuard = Config.Bind("Compatibility", "Guard Sonic ring RPC on despawned items", false,
+            EnableSonicRingRpcGuard = Config.Bind("Compatibility", "Guard Sonic ring RPC on despawned items", true,
                 "Prevents Sonic False Ring activation from sending a server RPC when its NetworkObject is no longer spawned.");
             EnableRedLocustNullGuard = Config.Bind("Compatibility", "Guard Red Locust Bees hive null errors", true,
                 "Contains only NullReferenceException instances originating from RedLocustBees.IsHiveMissing during its AI interval.");
@@ -140,8 +140,8 @@ namespace LethalStability
                 // they did not repair the mod and could interfere with activation.
                 InstallPatch(typeof(RikaFurudeTargetingCompatibilityPatch), "Rika Furude targeting API bridge");
                 InstallPatch(typeof(RikaFurudeAnimationRpcGuardPatch), "Rika Furude animation RPC guard");
+                InstallPatch(typeof(SonicFalseRingRpcBoundaryGuardPatch), "Sonic False Ring network-registration guard");
                 InstallPatch(typeof(DevilDealEnsureDealerSpawnedPatch), "DevilDeal Dealer network-spawn repair");
-                ReportSonicModVersion();
                 // The previous Dealer interaction guard could block valid interactions
                 // without repairing the underlying RPC. Leave the mod's interaction untouched.
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
