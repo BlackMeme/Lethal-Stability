@@ -13,7 +13,7 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.6.3";
+        public const string PluginVersion = "0.6.4";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
@@ -73,7 +73,7 @@ namespace LethalStability
             EnableSnowyLibNullGuard = Config.Bind("Compatibility", "Guard SnowyLib enemy targeting null errors", true,
                 "Suppresses only NullReferenceException from SnowyLib.TargetClosestEnemy when called by SCP-999.");
             EnableSonicRingRpcGuard = Config.Bind("Compatibility", "Guard Sonic ring RPC on despawned items", true,
-                "Prevents Sonic False Ring activation from sending a server RPC when its NetworkObject is no longer spawned.");
+                "Repairs the ring NetworkObject registration on the host before allowing its speed activation RPC.");
             EnableRedLocustNullGuard = Config.Bind("Compatibility", "Guard Red Locust Bees hive null errors", true,
                 "Contains only NullReferenceException instances originating from RedLocustBees.IsHiveMissing during its AI interval.");
 
@@ -136,14 +136,10 @@ namespace LethalStability
                 InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
                 InstallPatch(typeof(Scp999AiNullGuardPatch), "SCP-999 AI interval targeting guard");
-                // Do not install the previous Sonic RPC guards: testing showed that
-                // they did not repair the mod and could interfere with activation.
                 InstallPatch(typeof(RikaFurudeTargetingCompatibilityPatch), "Rika Furude targeting API bridge");
                 InstallPatch(typeof(RikaFurudeAnimationRpcGuardPatch), "Rika Furude animation RPC guard");
                 InstallPatch(typeof(SonicFalseRingRpcBoundaryGuardPatch), "Sonic False Ring network-registration guard");
                 InstallPatch(typeof(DevilDealEnsureDealerSpawnedPatch), "DevilDeal Dealer network-spawn repair");
-                // The previous Dealer interaction guard could block valid interactions
-                // without repairing the underlying RPC. Leave the mod's interaction untouched.
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
                 InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
             }
@@ -164,18 +160,6 @@ namespace LethalStability
             {
                 _warned = true;
                 Logger.LogWarning("[Session] Long-session threshold reached. Snapshot only; no automatic cleanup was run.");
-            }
-        }
-
-        private void ReportSonicModVersion()
-        {
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                var name = assembly.GetName();
-                if (name.Name != "GottaGoLethal") continue;
-                Logger.LogWarning("[Compatibility] Detected GottaGoLethal " + name.Version +
-                    ". Your latest log shows 1.0.0; upstream changelog says 1.0.3 fixes the ring network-spawn issue. Update Jehlou-GottaGoLethal to 1.0.3 or newer.");
-                return;
             }
         }
 
