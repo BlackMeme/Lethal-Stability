@@ -132,6 +132,8 @@ namespace LethalStability
                 // they did not repair the mod and could interfere with activation.
                 InstallPatch(typeof(RikaFurudeTargetingCompatibilityPatch), "Rika Furude targeting API bridge");
                 InstallPatch(typeof(RikaFurudeAnimationRpcGuardPatch), "Rika Furude animation RPC guard");
+                InstallPatch(typeof(DevilDealEnsureDealerSpawnedPatch), "DevilDeal Dealer network-spawn repair");
+                ReportSonicModVersion();
                 // The previous Dealer interaction guard could block valid interactions
                 // without repairing the underlying RPC. Leave the mod's interaction untouched.
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
@@ -154,6 +156,18 @@ namespace LethalStability
             {
                 _warned = true;
                 Logger.LogWarning("[Session] Long-session threshold reached. Snapshot only; no automatic cleanup was run.");
+            }
+        }
+
+        private void ReportSonicModVersion()
+        {
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var name = assembly.GetName();
+                if (name.Name != "GottaGoLethal") continue;
+                Logger.LogWarning("[Compatibility] Detected GottaGoLethal " + name.Version +
+                    ". Your latest log shows 1.0.0; upstream changelog says 1.0.3 fixes the ring network-spawn issue. Update Jehlou-GottaGoLethal to 1.0.3 or newer.");
+                return;
             }
         }
 
