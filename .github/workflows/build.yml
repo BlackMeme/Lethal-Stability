@@ -27,5 +27,5 @@ jobs:
       - name: Upload plugin
         uses: actions/upload-artifact@v4
         with:
-          name: LethalStability-0.6.4
+          name: LethalStability-0.6.5
           path: bin/Release/netstandard2.1/LethalStability.dll
