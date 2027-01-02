@@ -95,12 +95,13 @@ namespace LethalStability
             int replaced = 0;
             foreach (var instruction in instructions)
             {
-                if (instruction.operand is MethodInfo method &&
-                    method.Name == "TargetClosestPlayer" &&
-                    method.GetParameters().Length == 3 &&
-                    method.GetParameters()[0].ParameterType == typeof(float) &&
-                    method.GetParameters()[1].ParameterType == typeof(bool) &&
-                    method.GetParameters()[2].ParameterType == typeof(float))
+                // The old method token may no longer resolve to a MethodInfo on v81.
+                // Match its metadata name as well as a resolved MethodInfo; the call-site
+                // still has the legacy (float, bool, float) stack shape.
+                string operandName = instruction.operand == null ? "" : instruction.operand.ToString();
+                bool isTargetCall = (instruction.operand is MethodInfo method && method.Name == "TargetClosestPlayer") ||
+                    operandName.IndexOf("TargetClosestPlayer", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (isTargetCall)
                 {
                     instruction.opcode = OpCodes.Call;
                     instruction.operand = replacement;
@@ -284,17 +285,53 @@ namespace LethalStability
                     if (singletonField != null) { try { singleton = singletonField.GetValue(null); } catch { } }
                 }
             }
-            // Unknown is not the same as despawned. If the runtime registry cannot be
-            // inspected (different Netcode version, missing member, or non-standard
-            // wrapper), let the original mod execute rather than breaking its interaction.
-            if (singleton == null) return true;
+            // Treat an uninspectable registry as unknown/unsafe for these RPC repairs.
+            // A fail-open result here was allowing calls that the server later rejected.
+            if (singleton == null) return false;
             var spawnManager = GetMember(singleton, "SpawnManager");
             var spawnedObjects = GetMember(spawnManager, "SpawnedObjects");
-            if (spawnedObjects == null) return true;
+            if (spawnedObjects == null) return false;
             var contains = spawnedObjects.GetType().GetMethod("ContainsKey", new[] { objectId.GetType() });
-            if (contains == null) return true;
+            if (contains == null) return false;
             try { return (bool)contains.Invoke(spawnedObjects, new[] { objectId }); }
-            catch { return true; }
+            catch { return false; }
+        }
+
+        internal static bool TryRepairRegistration(object component)
+        {
+            if (IsRegistered(component)) return true;
+            try
+            {
+                var networkObject = GetMember(component, "NetworkObject");
+                var networkObjectType = AccessTools.TypeByName("Unity.Netcode.NetworkObject");
+                if (networkObject == null && networkObjectType != null && component is UnityEngine.Component unityComponent)
+                    networkObject = unityComponent.GetComponent(networkObjectType);
+                if (networkObject == null || networkObjectType == null) return false;
+
+                var managerType = AccessTools.TypeByName("Unity.Netcode.NetworkManager");
+                var manager = managerType?.GetProperty("Singleton", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null, null);
+                if (manager == null || !(GetMember(manager, "IsServer") is bool isServer) || !isServer) return false;
+
+                bool isSpawned = GetMember(networkObject, "IsSpawned") is bool state && state;
+                if (isSpawned)
+                {
+                    var despawn = networkObjectType.GetMethod("Despawn", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                        null, new[] { typeof(bool) }, null);
+                    if (despawn == null) return false;
+                    despawn.Invoke(networkObject, new object[] { false });
+                }
+
+                var spawn = networkObjectType.GetMethod("Spawn", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null, new[] { typeof(bool) }, null);
+                if (spawn == null) return false;
+                spawn.Invoke(networkObject, new object[] { true });
+                return IsRegistered(component);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Compatibility] NetworkObject registration repair failed: " + ex.GetBaseException().Message);
+                return false;
+            }
         }
     }
 
@@ -423,11 +460,11 @@ namespace LethalStability
         }
         private static bool Prefix(object __instance)
         {
-            if (NetworkObjectSafety.IsRegistered(__instance)) return true;
+            if (NetworkObjectSafety.TryRepairRegistration(__instance)) return true;
             if (!_warned)
             {
                 _warned = true;
-                Plugin.Log.LogWarning("[Compatibility] Blocked Rika animation RPC before her NetworkObject was registered.");
+                Plugin.Log.LogWarning("[Compatibility] Blocked Rika animation RPC because her NetworkObject could not be registered on the server.");
             }
             return false;
         }
@@ -449,11 +486,11 @@ namespace LethalStability
         }
         private static bool Prefix(object __instance)
         {
-            if (NetworkObjectSafety.IsRegistered(__instance)) return true;
+            if (NetworkObjectSafety.TryRepairRegistration(__instance)) return true;
             if (!_warned)
             {
                 _warned = true;
-                Plugin.Log.LogWarning("[Compatibility] Blocked Sonic GoFastServerRpc because the ring is not registered in the active Netcode spawn table.");
+                Plugin.Log.LogWarning("[Compatibility] Blocked Sonic GoFastServerRpc because the ring could not be registered in the server's Netcode spawn table.");
             }
             return false;
         }
