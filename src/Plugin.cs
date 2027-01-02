@@ -81,6 +81,14 @@ namespace LethalStability
                 "Collect low-overhead frame-time, stutter, managed-memory and GC counters.");
             ShowFpsOverlay = Config.Bind("Performance", "Show FPS overlay", false,
                 "Display a small FPS and performance overlay in the top-left corner. Disable to hide it.");
+            var overlayDefaultMigration = Config.Bind("Performance", "Hidden by default migration", false,
+                "Internal one-time migration so older configurations start with the overlay hidden.");
+            if (!overlayDefaultMigration.Value)
+            {
+                ShowFpsOverlay.Value = false;
+                overlayDefaultMigration.Value = true;
+                Config.Save();
+            }
             ToggleFpsOverlayShortcut = Config.Bind("Performance", "Toggle FPS overlay shortcut",
                 new KeyboardShortcut(KeyCode.F9),
                 "Press this key in-game to show or hide the performance overlay. The setting is saved.");
