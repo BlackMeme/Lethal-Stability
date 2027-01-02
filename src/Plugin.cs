@@ -136,7 +136,6 @@ namespace LethalStability
                 InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
                 InstallPatch(typeof(Scp999AiNullGuardPatch), "SCP-999 AI interval targeting guard");
-                InstallPatch(typeof(RikaFurudeV81TargetingPatch), "Rika Furude v81 targeting API bridge");
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
                 InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
             }
