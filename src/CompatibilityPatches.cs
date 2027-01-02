@@ -599,3 +599,96 @@ namespace LethalStability
     }
 
 }
+
+
+    // DevilDeal 1.0.4 calls its ServerRpc from OnInteract even when the Dealer's
+    // NetworkObject has not entered Netcode's SpawnedObjects table. On the host,
+    // register the already-loaded Dealer object before allowing the RPC to execute.
+    // The first interaction is consumed while the host establishes the network object.
+    [HarmonyPatch]
+    internal static class DevilDealEnsureDealerSpawnedPatch
+    {
+        private static bool _reported;
+        private static Type FindDealerType()
+        {
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type[] types;
+                try { types = assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
+                catch { continue; }
+                var found = types.FirstOrDefault(t => t.Name == "Dealer" &&
+                    t.GetMethod("OnInteract", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static bool Prepare() => FindDealerType() != null;
+
+        private static MethodBase TargetMethod()
+        {
+            var type = FindDealerType();
+            return type?.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .FirstOrDefault(m => m.Name == "OnInteract" && m.GetParameters().Length == 1);
+        }
+
+        private static bool Prefix(object __instance)
+        {
+            try
+            {
+                var networkObjectType = AccessTools.TypeByName("Unity.Netcode.NetworkObject");
+                var networkObject = networkObjectType == null ? null :
+                    (__instance as UnityEngine.Component)?.GetComponent(networkObjectType);
+                if (networkObject == null)
+                {
+                    WarnOnce("Dealer has no NetworkObject component; cannot repair its RPC registration.");
+                    return false;
+                }
+
+                bool spawned = (bool)(networkObjectType.GetProperty("IsSpawned")?.GetValue(networkObject, null) ?? false);
+                if (spawned) return true;
+
+                var managerType = AccessTools.TypeByName("Unity.Netcode.NetworkManager");
+                var manager = managerType?.GetProperty("Singleton", BindingFlags.Public | BindingFlags.Static)?.GetValue(null, null);
+                bool isServer = (bool)(managerType?.GetProperty("IsServer")?.GetValue(manager, null) ?? false);
+                bool listening = (bool)(managerType?.GetProperty("IsListening")?.GetValue(manager, null) ?? false);
+                if (manager == null || !isServer || !listening)
+                {
+                    WarnOnce("Dealer is not network-spawned on this client. The host must register the Dealer before interaction.");
+                    return false;
+                }
+
+                var spawn = networkObjectType.GetMethod("Spawn", BindingFlags.Instance | BindingFlags.Public,
+                    null, new[] { typeof(bool) }, null);
+                if (spawn == null)
+                {
+                    WarnOnce("NetworkObject.Spawn(bool) is unavailable; Dealer RPC cannot be repaired.");
+                    return false;
+                }
+
+                spawn.Invoke(networkObject, new object[] { true });
+                bool nowSpawned = (bool)(networkObjectType.GetProperty("IsSpawned")?.GetValue(networkObject, null) ?? false);
+                if (!nowSpawned)
+                {
+                    WarnOnce("Tried to register Dealer on the host, but Netcode did not mark it spawned.");
+                    return false;
+                }
+
+                WarnOnce("Registered the DevilDeal Dealer NetworkObject on the host. Interact once more to begin the deal.");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                WarnOnce("Dealer network-spawn repair failed: " + ex.GetBaseException().Message);
+                return false;
+            }
+        }
+
+        private static void WarnOnce(string message)
+        {
+            if (_reported) return;
+            _reported = true;
+            Plugin.Log.LogWarning("[DevilDeal] " + message);
+        }
+    }
