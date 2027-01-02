@@ -13,7 +13,7 @@ namespace LethalStability
     {
         public const string PluginGuid = "com.blackmeme.lethalstability";
         public const string PluginName = "Lethal Stability";
-        public const string PluginVersion = "0.6.4";
+        public const string PluginVersion = "0.6.6";
 
         internal static Plugin Instance;
         internal static Harmony Harmony;
@@ -136,11 +136,6 @@ namespace LethalStability
                 InstallPatch(typeof(RoombaTargetClosestPlayerPatch), "LethalThings Roomba API bridge");
                 InstallPatch(typeof(SnowyLibTargetNullGuardPatch), "SnowyLib / SCP-999 null guard");
                 InstallPatch(typeof(Scp999AiNullGuardPatch), "SCP-999 AI interval targeting guard");
-                InstallPatch(typeof(RikaFurudeTargetingCompatibilityPatch), "Rika Furude targeting API bridge");
-                InstallPatch(typeof(RikaFurudeAiFallbackGuardPatch), "Rika Furude AI exception-loop containment");
-                InstallPatch(typeof(RikaFurudeAnimationRpcGuardPatch), "Rika Furude animation RPC guard");
-                InstallPatch(typeof(SonicFalseRingRpcBoundaryGuardPatch), "Sonic False Ring network-registration guard");
-                InstallPatch(typeof(DevilDealEnsureDealerSpawnedPatch), "DevilDeal Dealer network-spawn repair");
                 PatchSettings.RedLocustNullGuard = EnableRedLocustNullGuard;
                 InstallPatch(typeof(RedLocustBeesNullGuardPatch), "Red Locust Bees hive null guard");
             }
