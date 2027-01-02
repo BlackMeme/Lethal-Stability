@@ -13,10 +13,21 @@ namespace LethalStability
     {
         private static bool _reportedMissing;
         private static bool _reportedFailure;
+        private static bool _alreadySpawned;
+        private static bool _reportedDuplicate;
 
         internal static void TrySpawn(KeyboardShortcut shortcut)
         {
             if (!shortcut.IsDown()) return;
+            if (_alreadySpawned)
+            {
+                if (!_reportedDuplicate)
+                {
+                    _reportedDuplicate = true;
+                    Plugin.Log.LogWarning("[Rika Debug] One Rika test instance has already been spawned this session. Ignoring further F8 presses to prevent duplicate AI/RPC load.");
+                }
+                return;
+            }
 
             try
             {
@@ -97,7 +108,8 @@ namespace LethalStability
                 if (spawned == null)
                     throw new InvalidOperationException("RoundManager returned no spawned enemy instance.");
 
-                Plugin.Log.LogInfo("[Rika Debug] Spawn requested through RoundManager for '" + selectedName + "'.");
+                _alreadySpawned = true;
+                Plugin.Log.LogInfo("[Rika Debug] Spawned one test instance through RoundManager for '" + selectedName + "'. Further F8 presses are disabled until the game restarts.");
             }
             catch (Exception ex)
             {
