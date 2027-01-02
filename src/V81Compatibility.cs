@@ -1,7 +1,6 @@
 using HarmonyLib;
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -18,7 +17,6 @@ namespace LethalStability
     internal static class LegacyRpcRegistration
     {
         private const BindingFlags StaticFlags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        private const BindingFlags AllFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         private static bool _completed;
 
         private sealed class RpcTarget
@@ -39,7 +37,6 @@ namespace LethalStability
         {
             new RpcTarget("GottaGoLethal.MonoBehaviours.SonicFalseRing", "InitializeRPCS_SonicFalseRing", 3986776512u),
             new RpcTarget("DevilDeal.Dealer", "InitializeRPCS_Dealer", 1417409867u),
-            new RpcTarget("DevilDeal.Util.DevilDealManager", "InitializeRPCS_DevilDealManager"),
             new RpcTarget("Rika_Furude.Rika_FurudeAI", "InitializeRPCS_Rika_FurudeAI", 4097899432u)
         };
 
@@ -94,6 +91,11 @@ namespace LethalStability
                     return true;
 
                 RuntimeHelpers.RunClassConstructor(targetType.TypeHandle);
+                // The class constructor may itself call the generated initializer.
+                // Re-check before invoking it to avoid duplicate Dictionary.Add calls.
+                if (IsTargetRegistered(networkBehaviour, tableField, targetType, target))
+                    return true;
+
                 var initializer = targetType.GetMethod(target.InitializerName, StaticFlags, null, Type.EmptyTypes, null);
                 if (initializer == null || initializer.ReturnType != typeof(void))
                 {
@@ -138,12 +140,24 @@ namespace LethalStability
         private static bool IsTargetRegistered(Type networkBehaviour, FieldInfo tableField, Type targetType, RpcTarget target)
         {
             var table = tableField.GetValue(null) as IDictionary;
-            if (table == null || !table.Contains(targetType)) return false;
-            var handlers = table[targetType] as IDictionary;
-            if (handlers == null) return false;
+            if (table == null) return false;
+
+            // NGO 1.12 uses a shared RPC-id to receive-handler dictionary on
+            // NetworkBehaviour. Do not assume a per-Type nested dictionary.
             foreach (uint id in target.HandlerIds)
-                if (!handlers.Contains(id)) return false;
+                if (!ContainsRpcId(table, id)) return false;
             return true;
+        }
+
+        private static bool ContainsRpcId(IDictionary table, uint id)
+        {
+            if (table.Contains(id)) return true;
+            foreach (DictionaryEntry entry in table)
+            {
+                if (entry.Value is IDictionary nested && ContainsRpcId(nested, id))
+                    return true;
+            }
+            return false;
         }
     }
 
